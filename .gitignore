@@ -1,0 +1,17 @@
+# .deb Packages
+*.deb
+
+# Source packages
+*.dsc
+*.orig.tar.gz
+*.debian.tar.xz
+
+# Downloaded / extracted upstream release artifacts
+rusty-teams-*-linux-x86_64/
+rusty-teams-*/
+/usr/
+/DEBIAN/
+
+.idea/*
+.DS_Store
+/t/

@@ -1,0 +1,42 @@
+#!/usr/bin/make -f
+DEB_HOST_ARCH ?= $(shell dpkg-architecture -qDEB_HOST_ARCH)
+RUSTY_TEAMS_VERSION := $(shell dpkg-parsechangelog -S Version | sed 's/[-~].*//')
+RUSTY_TEAMS_RELEASE := rusty-teams-$(RUSTY_TEAMS_VERSION)-linux-x86_64
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	@case "$(DEB_HOST_ARCH)" in \
+		amd64) ;; \
+		*) echo "Unsupported architecture: $(DEB_HOST_ARCH)"; exit 1 ;; \
+	esac; \
+	echo "Downloading $(RUSTY_TEAMS_RELEASE).deb..."; \
+	wget -q "https://github.com/danieldaeschle/rusty-teams/releases/download/v$(RUSTY_TEAMS_VERSION)/$(RUSTY_TEAMS_RELEASE).deb"; \
+	dpkg-deb -x "$(RUSTY_TEAMS_RELEASE).deb" "$(RUSTY_TEAMS_RELEASE)"; \
+	rm -f "$(RUSTY_TEAMS_RELEASE).deb"; \
+	[ -f "$(RUSTY_TEAMS_RELEASE)/usr/bin/teams" ] || { echo "Unexpected package layout: $(RUSTY_TEAMS_RELEASE)/usr/bin/teams not found"; exit 1; }
+
+# Upstream's LICENSE goes to debian/copyright's place instead; the Fluent
+# Emoji notice stays. Installed under /usr the app never replaces itself.
+override_dh_auto_install:
+	install -d -m 755 debian/rusty-teams/usr
+	cp -r "$(RUSTY_TEAMS_RELEASE)/usr/." debian/rusty-teams/usr/
+	rm -f debian/rusty-teams/usr/share/doc/rusty-teams/LICENSE
+	chmod 755 debian/rusty-teams/usr/bin/teams
+
+override_dh_auto_test:
+
+override_dh_auto_clean:
+	rm -rf rusty-teams-*-linux-x86_64 || true
+
+# Prebuilt upstream binary: keep it as shipped, Depends is written by hand.
+override_dh_strip:
+
+override_dh_dwz:
+
+override_dh_shlibdeps:
+
+override_dh_makeshlibs:

@@ -1,0 +1,96 @@
+name: Build rusty-teams for Debian
+
+on:
+  workflow_dispatch:
+    inputs:
+      rusty_teams_version:
+        description: The version of Rusty Teams to build.
+        type: string
+        required: true
+      build_version:
+        description: The build version.
+        type: string
+        required: true
+      architecture:
+        description: Architecture to build (upstream publishes amd64 only; 'all' = amd64)
+        type: choice
+        default: 'all'
+        options:
+          - 'all'
+          - 'amd64'
+
+permissions:
+  contents: write
+
+jobs:
+  build-rusty-teams:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout rusty-teams-debian
+        uses: actions/checkout@v4
+
+      - name: Validate upstream license permits paid distribution
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./validate_license.sh ${{ inputs.rusty_teams_version }}
+
+      - name: Build rusty-teams
+        run: ./build.sh ${{ inputs.rusty_teams_version }} ${{ inputs.build_version }} ${{ inputs.architecture }}
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifact
+          path: rusty-teams_*.deb
+
+  build-src:
+    name: Build Source Packages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout rusty-teams-debian
+        uses: actions/checkout@v4
+
+      - name: Install dpkg-dev and tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dpkg-dev devscripts wget ca-certificates
+
+      - name: Build source packages
+        run: ./build_src.sh ${{ inputs.rusty_teams_version }} ${{ inputs.build_version }}
+
+      - name: Upload source artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-artifact
+          path: |
+            rusty-teams_*.dsc
+            rusty-teams_*.orig.tar.gz
+            rusty-teams_*.debian.tar.xz
+
+  release-rusty-teams:
+    name: Release rusty-teams for Debian
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs: [build-rusty-teams, build-src]
+    steps:
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: artifact
+
+      - name: Download Source Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: source-artifact
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          files: |
+            rusty-teams_*.deb
+            rusty-teams_*.dsc
+            rusty-teams_*.orig.tar.gz
+            rusty-teams_*.debian.tar.xz
+          name: ${{ inputs.rusty_teams_version }}+${{ inputs.build_version }}
+          tag_name: ${{ inputs.rusty_teams_version }}+${{ inputs.build_version }}
+          fail_on_unmatched_files: true
